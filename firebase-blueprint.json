@@ -1,0 +1,127 @@
+{
+  "entities": {
+    "SiteConfig": {
+      "title": "SiteConfig",
+      "description": "Tracks the active workforce snapshot saved permanently on the site.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "activeSnapshotId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "activeSnapshotId", "updatedAt"]
+    },
+    "SiteSnapshot": {
+      "title": "SiteSnapshot",
+      "description": "Metadata, data quality report, and column mapping for a permanently saved workforce dataset snapshot.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "uploadedAt": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "rowCount": { "type": "number" },
+        "chunkCount": { "type": "number" },
+        "engagementScaleMax": { "type": "number" },
+        "latestLastUpdated": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "dataQualityReport": { "type": "object" },
+        "columnMapping": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "fileName",
+        "uploadedAt",
+        "rowCount",
+        "chunkCount",
+        "engagementScaleMax",
+        "latestLastUpdated",
+        "dataQualityReport",
+        "columnMapping",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EmployeeChunk": {
+      "title": "EmployeeChunk",
+      "description": "Chunked array (max 150 records per doc) of cleaned employee records belonging to a SiteSnapshot.",
+      "type": "object",
+      "properties": {
+        "snapshotId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "chunkIndex": { "type": "number" },
+        "employees": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["snapshotId", "ownerUid", "chunkIndex", "employees", "createdAt"]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Saved threshold, risk weight, and privacy settings for the workforce workspace.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "settings": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "settings", "updatedAt"]
+    },
+    "SiteRecommendation": {
+      "title": "SiteRecommendation",
+      "description": "Saved retention action plan and manager tracking statuses.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "scopeKey": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "snapshotId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "source": { "type": "string", "enum": ["gemini", "playbook_fallback"] },
+        "plan": { "type": "object" },
+        "actionStatuses": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "scopeKey", "snapshotId", "source", "plan", "actionStatuses", "createdAt", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Designated site administrator record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 }
+      },
+      "required": ["uid", "email"]
+    }
+  },
+  "firestore": {
+    "/site_config/{configId}": {
+      "schema": { "$ref": "#/entities/SiteConfig" },
+      "description": "Stores pointer to the currently active permanent workforce snapshot."
+    },
+    "/site_snapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/SiteSnapshot" },
+      "description": "Stores uploaded dataset snapshot metadata and quality summary."
+    },
+    "/site_snapshots/{snapshotId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/EmployeeChunk" },
+      "description": "Subcollection storing batches of cleaned employee records within Firestore 1 MB document limits."
+    },
+    "/site_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Persisted thresholds, risk weights, and display preferences."
+    },
+    "/site_recommendations/{recId}": {
+      "schema": { "$ref": "#/entities/SiteRecommendation" },
+      "description": "Persisted retention plans and action-item completion tracking."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Explicit admin allowlist documents."
+    }
+  }
+}

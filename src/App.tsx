@@ -12,25 +12,29 @@ import { ReportsPage } from './pages/Reports';
 import { DataUploadsPage } from './pages/DataUploads';
 import { SettingsPage } from './pages/Settings';
 
+import { ErrorBoundary } from './components/ErrorBoundary';
+
 export default function App() {
   return (
-    <BrowserRouter>
-      <WorkforceProvider>
-        <AppLayout>
-          <Routes>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/employees" element={<EmployeesPage />} />
-            <Route path="/dashboard" element={<ExecutiveDashboardPage />} />
-            <Route path="/risk" element={<RiskModelsPage />} />
-            <Route path="/recommendations" element={<RecommendationsPage />} />
-            <Route path="/assistant" element={<AssistantPage />} />
-            <Route path="/reports" element={<ReportsPage />} />
-            <Route path="/data" element={<DataUploadsPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </AppLayout>
-      </WorkforceProvider>
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <WorkforceProvider>
+          <AppLayout>
+            <Routes>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/employees" element={<EmployeesPage />} />
+              <Route path="/dashboard" element={<ExecutiveDashboardPage />} />
+              <Route path="/risk" element={<RiskModelsPage />} />
+              <Route path="/recommendations" element={<RecommendationsPage />} />
+              <Route path="/assistant" element={<AssistantPage />} />
+              <Route path="/reports" element={<ReportsPage />} />
+              <Route path="/data" element={<DataUploadsPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </AppLayout>
+        </WorkforceProvider>
+      </BrowserRouter>
+    </ErrorBoundary>
   );
 }

@@ -13,6 +13,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
     "@google/genai": "^3.6.1",
     "@tailwindcss/vite": "^4.3.3",
     "@tanstack/react-table": "^9.3.1",
@@ -22,7 +23,9 @@
     "dexie": "^4.4.7",
     "dotenv": "^17.2.3",
     "echarts": "^6.1.0",
+    "eslint": "^10.17.0",
     "express": "^4.21.2",
+    "firebase": "^13.5.1",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
     "lucide-react": "^0.546.0",

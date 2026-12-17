@@ -25,6 +25,12 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+          const srcDataset = path.resolve(__dirname, '.data', 'site-dataset.json');
+          const distDataDir = path.resolve(distDir, '.data');
+          if (fs.existsSync(distDir) && fs.existsSync(srcDataset)) {
+            fs.mkdirSync(distDataDir, {recursive: true});
+            fs.copyFileSync(srcDataset, path.join(distDataDir, 'site-dataset.json'));
+          }
         },
       },
     ],

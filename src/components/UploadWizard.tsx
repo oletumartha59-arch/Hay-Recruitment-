@@ -693,8 +693,11 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ onClose, onComplete 
             </div>
           )}
 
-          <p className="text-xs text-[var(--muted)]">
-            This dataset will be saved to the site server and cached locally in your browser so it remains available across reloads. You can update it any time via the <strong>Update dataset</strong> button.
+          <p className="text-xs text-[var(--olive-text)] inline-flex items-center gap-1.5">
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>
+              This dataset is saved permanently to the site with no sign-in required. You can update it any time using the <strong>Update dataset</strong> button.
+            </span>
           </p>
 
           <div className="flex justify-between pt-2">
@@ -723,10 +726,10 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ onClose, onComplete 
                 className="btn-primary px-5 py-2 text-xs"
               >
                 {saving
-                  ? 'Saving to site...'
+                  ? 'Saving permanently...'
                   : hasExistingRealData
-                  ? 'Update dataset & save to site'
-                  : 'Save dataset to site'}
+                  ? 'Update dataset'
+                  : 'Save permanently to site'}
               </button>
             </div>
           </div>

@@ -13,19 +13,30 @@ const __dirname = path.dirname(__filename);
 const PORT = 3000;
 const DATA_DIR = path.resolve(__dirname, '.data');
 const DATASET_FILE = path.join(DATA_DIR, 'site-dataset.json');
+const SEED_DATASET_FILE = path.resolve(__dirname, 'dist', '.data', 'site-dataset.json');
 
 interface StoredSiteDataset {
   activeSnapshotId: string | null;
   snapshots: Array<Record<string, unknown>>;
+  settings?: Record<string, unknown> | null;
+  recommendations?: Array<Record<string, unknown>>;
   updatedAt: string;
 }
 
 function readSiteDataset(): StoredSiteDataset | null {
   try {
-    if (!fs.existsSync(DATASET_FILE)) return null;
-    const raw = fs.readFileSync(DATASET_FILE, 'utf8');
+    const fileToRead = fs.existsSync(DATASET_FILE)
+      ? DATASET_FILE
+      : fs.existsSync(SEED_DATASET_FILE)
+      ? SEED_DATASET_FILE
+      : null;
+    if (!fileToRead) return null;
+    const raw = fs.readFileSync(fileToRead, 'utf8');
     const parsed = JSON.parse(raw) as StoredSiteDataset;
     if (!Array.isArray(parsed.snapshots)) return null;
+    if (fileToRead === SEED_DATASET_FILE && !fs.existsSync(DATASET_FILE)) {
+      writeSiteDataset(parsed);
+    }
     return parsed;
   } catch {
     return null;
@@ -254,6 +265,8 @@ async function startServer() {
         savedOnSite: false,
         activeSnapshotId: null,
         snapshots: [],
+        settings: stored?.settings ?? null,
+        recommendations: stored?.recommendations ?? [],
         updatedAt: null,
       });
       return;
@@ -262,28 +275,34 @@ async function startServer() {
       savedOnSite: true,
       activeSnapshotId: stored.activeSnapshotId,
       snapshots: stored.snapshots,
+      settings: stored.settings ?? null,
+      recommendations: stored.recommendations ?? [],
       updatedAt: stored.updatedAt,
     });
   });
 
   app.post('/api/dataset', (req, res) => {
     try {
-      const { snapshots, activeSnapshotId } = req.body ?? {};
-      if (!Array.isArray(snapshots)) {
-        res.status(400).json({ error: 'snapshots array is required.' });
-        return;
+      const existing = readSiteDataset();
+      const { snapshots, activeSnapshotId, settings, recommendations } = req.body ?? {};
+
+      let cleanedSnapshots = existing?.snapshots ?? [];
+      if (Array.isArray(snapshots)) {
+        const filtered = snapshots
+          .filter(
+            (s): s is Record<string, unknown> =>
+              Boolean(s) &&
+              typeof s === 'object' &&
+              typeof (s as Record<string, unknown>).id === 'string' &&
+              typeof (s as Record<string, unknown>).fileName === 'string' &&
+              Array.isArray((s as Record<string, unknown>).employees) &&
+              !(s as Record<string, unknown>).isDemo
+          )
+          .slice(0, 12);
+        if (filtered.length > 0) {
+          cleanedSnapshots = filtered;
+        }
       }
-      const cleanedSnapshots = snapshots
-        .filter(
-          (s): s is Record<string, unknown> =>
-            Boolean(s) &&
-            typeof s === 'object' &&
-            typeof (s as Record<string, unknown>).id === 'string' &&
-            typeof (s as Record<string, unknown>).fileName === 'string' &&
-            Array.isArray((s as Record<string, unknown>).employees) &&
-            !(s as Record<string, unknown>).isDemo
-        )
-        .slice(0, 12);
 
       if (cleanedSnapshots.length === 0) {
         res.status(400).json({ error: 'At least one non-demo workforce snapshot is required.' });
@@ -294,11 +313,25 @@ async function startServer() {
         typeof activeSnapshotId === 'string' &&
         cleanedSnapshots.some((s) => s.id === activeSnapshotId)
           ? activeSnapshotId
+          : existing?.activeSnapshotId &&
+            cleanedSnapshots.some((s) => s.id === existing.activeSnapshotId)
+          ? existing.activeSnapshotId
           : String(cleanedSnapshots[0].id);
+
+      const resolvedSettings =
+        settings && typeof settings === 'object' && !Array.isArray(settings)
+          ? (settings as Record<string, unknown>)
+          : existing?.settings ?? null;
+
+      const resolvedRecommendations = Array.isArray(recommendations)
+        ? (recommendations.slice(0, 50) as Array<Record<string, unknown>>)
+        : existing?.recommendations ?? [];
 
       const payload: StoredSiteDataset = {
         activeSnapshotId: resolvedActiveId,
         snapshots: cleanedSnapshots,
+        settings: resolvedSettings,
+        recommendations: resolvedRecommendations,
         updatedAt: new Date().toISOString(),
       };
       writeSiteDataset(payload);

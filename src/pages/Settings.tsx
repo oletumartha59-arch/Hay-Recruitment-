@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Download, RotateCcw, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, RotateCcw, Upload } from 'lucide-react';
 import { useWorkforce } from '../app/WorkforceContext';
 import { exportAllDataAsJson } from '../lib/db/database';
 import { normalizeSettingsWeights } from '../lib/demo/generator';
@@ -11,14 +11,13 @@ export const SettingsPage: React.FC = () => {
     allEmployees,
     settings,
     updateSettings,
-    clearAllData,
+    setUploadModalOpen,
     pushToast,
   } = useWorkforce();
 
   const [draft, setDraft] = useState<WorkforceSettings>(settings);
   const [newAliasRaw, setNewAliasRaw] = useState('');
   const [newAliasTarget, setNewAliasTarget] = useState<WorkStatus>('Present');
-  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
   // Live preview of how many employees would change risk band with draft thresholds/weights
   const bandChangesCount = useMemo(() => {
@@ -438,9 +437,9 @@ export const SettingsPage: React.FC = () => {
       {/* Data Management */}
       <section className="card-surface p-5 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold text-[var(--brown)]">Saved Browser Data</h2>
+          <h2 className="text-sm font-semibold text-[var(--brown)]">Saved Site Dataset & Backup</h2>
           <p className="text-xs text-[var(--muted)]">
-            Export a full JSON backup of all snapshots, models, and settings, or wipe local storage.
+            Your uploaded dataset is saved permanently on the site. Export a JSON backup or use Update dataset when newer workforce records are ready.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -450,50 +449,18 @@ export const SettingsPage: React.FC = () => {
             className="btn-secondary px-3 py-2 text-xs inline-flex items-center gap-1.5"
           >
             <Download className="w-3.5 h-3.5" aria-hidden="true" />
-            Export all data (JSON)
+            Export backup (JSON)
           </button>
           <button
             type="button"
-            onClick={() => setConfirmClearOpen(true)}
-            className="px-3 py-2 rounded-lg border border-[var(--risk-critical)] text-xs font-semibold text-[var(--risk-critical)] hover:bg-[var(--oxblood-tint)] inline-flex items-center gap-1.5"
+            onClick={() => setUploadModalOpen(true)}
+            className="btn-primary px-4 py-2 text-xs inline-flex items-center gap-1.5"
           >
-            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-            Clear all data
+            <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+            Update dataset
           </button>
         </div>
       </section>
-
-      {confirmClearOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4" role="dialog" aria-modal="true">
-          <div className="card-surface p-5 max-w-md w-full flex flex-col gap-3">
-            <h3 className="font-semibold text-sm text-[var(--risk-critical)]">
-              Confirm clearing all saved data
-            </h3>
-            <p className="text-xs text-[var(--brown)]">
-              This will permanently remove all uploaded workforce snapshots, trained models, recommendations, and chat history from IndexedDB.
-            </p>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setConfirmClearOpen(false)}
-                className="btn-secondary px-3 py-1.5 text-xs"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  await clearAllData();
-                  setConfirmClearOpen(false);
-                }}
-                className="px-3 py-1.5 rounded-lg bg-[var(--risk-critical)] text-[var(--surface)] text-xs font-semibold"
-              >
-                Yes, clear everything
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

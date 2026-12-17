@@ -185,7 +185,14 @@ export const WorkforceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, []);
 
   const persistSnapshotsToSite = useCallback(
-    async (nextSnapshots: UploadSnapshot[], nextActiveId: string | null): Promise<boolean> => {
+    async (
+      nextSnapshots: UploadSnapshot[],
+      nextActiveId: string | null,
+      options?: {
+        settings?: WorkforceSettings;
+        recommendations?: SavedRecommendationRecord[];
+      }
+    ): Promise<boolean> => {
       const realSnapshots = nextSnapshots.filter((s) => !s.isDemo).slice(0, 12);
       if (realSnapshots.length === 0) return false;
       setSiteSyncing(true);
@@ -196,6 +203,8 @@ export const WorkforceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           body: JSON.stringify({
             snapshots: realSnapshots,
             activeSnapshotId: nextActiveId ?? realSnapshots[0].id,
+            ...(options?.settings ? { settings: options.settings } : {}),
+            ...(options?.recommendations ? { recommendations: options.recommendations } : {}),
           }),
         });
         if (!res.ok) {
@@ -223,6 +232,8 @@ export const WorkforceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       let resolvedSnapshots = state.snapshots;
       let resolvedActiveId = state.activeSnapshotId;
       let resolvedMapping = state.columnMapping;
+      let resolvedSettings = state.settings;
+      let resolvedRecommendations = state.recommendations;
       let isOnSite = false;
 
       try {
@@ -232,9 +243,25 @@ export const WorkforceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             savedOnSite?: boolean;
             activeSnapshotId?: string | null;
             snapshots?: UploadSnapshot[];
+            settings?: WorkforceSettings | null;
+            recommendations?: SavedRecommendationRecord[];
           };
           const serverSnaps = Array.isArray(siteData.snapshots) ? siteData.snapshots : [];
           const localReal = state.snapshots.filter((s) => !s.isDemo);
+
+          if (siteData.settings) {
+            resolvedSettings = { ...DEFAULT_SETTINGS, ...siteData.settings };
+            await saveSettingsToDb(resolvedSettings);
+          }
+
+          if (Array.isArray(siteData.recommendations) && siteData.recommendations.length > 0) {
+            const byId = new Map(resolvedRecommendations.map((r) => [r.id, r]));
+            for (const sr of siteData.recommendations) {
+              byId.set(sr.id, sr);
+              await saveRecommendationToDb(sr);
+            }
+            resolvedRecommendations = Array.from(byId.values());
+          }
 
           if (serverSnaps.length > 0) {
             const serverNewest = serverSnaps[0]?.uploadedAt ?? '';
@@ -245,19 +272,22 @@ export const WorkforceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               resolvedActiveId = siteData.activeSnapshotId ?? serverSnaps[0].id;
               resolvedMapping = serverSnaps[0]?.columnMapping ?? resolvedMapping;
               isOnSite = true;
-              // Cache server dataset into local IndexedDB
               await replaceAllSnapshotsInDb(serverSnaps[0]);
               for (const extra of serverSnaps.slice(1)) {
                 await saveSnapshotToDb(extra);
               }
             } else {
-              // Local real upload is newer than server copy; push local up to site
-              const synced = await persistSnapshotsToSite(localReal, state.activeSnapshotId);
+              const synced = await persistSnapshotsToSite(localReal, state.activeSnapshotId, {
+                settings: resolvedSettings,
+                recommendations: resolvedRecommendations,
+              });
               isOnSite = synced;
             }
           } else if (localReal.length > 0) {
-            // Migrate existing local real dataset to the site automatically
-            const synced = await persistSnapshotsToSite(localReal, state.activeSnapshotId);
+            const synced = await persistSnapshotsToSite(localReal, state.activeSnapshotId, {
+              settings: resolvedSettings,
+              recommendations: resolvedRecommendations,
+            });
             isOnSite = synced;
           }
         }
@@ -268,10 +298,10 @@ export const WorkforceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (cancelled) return;
       setSnapshots(resolvedSnapshots);
       setActiveSnapshotId(resolvedActiveId);
-      setSettings(state.settings);
-      setPrivacyMode(state.settings.privacyModeDefault);
+      setSettings(resolvedSettings);
+      setPrivacyMode(resolvedSettings.privacyModeDefault);
       setModels(state.models);
-      setRecommendations(state.recommendations);
+      setRecommendations(resolvedRecommendations);
       setChatHistory(state.chatHistory);
       setColumnMapping(resolvedMapping);
       setInMemoryFallback(state.inMemoryFallback);
@@ -453,10 +483,13 @@ export const WorkforceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setSnapshots(nextList);
         setActiveSnapshotId(incoming.id);
         setColumnMapping(incoming.columnMapping);
-        const synced = await persistSnapshotsToSite(nextList, incoming.id);
+        const synced = await persistSnapshotsToSite(nextList, incoming.id, {
+          settings,
+          recommendations,
+        });
         pushToast(
           synced
-            ? `Saved ${incoming.rowCount} employees from ${incoming.fileName} to the site.`
+            ? `Saved ${incoming.rowCount} employees from ${incoming.fileName} permanently to the site.`
             : `Saved ${incoming.rowCount} employees locally (site sync unavailable).`,
           synced ? 'success' : 'warning'
         );
@@ -487,7 +520,10 @@ export const WorkforceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setSnapshots(nextList);
         setActiveSnapshotId(upsertedSnapshot.id);
         setColumnMapping(incoming.columnMapping);
-        const synced = await persistSnapshotsToSite(nextList, upsertedSnapshot.id);
+        const synced = await persistSnapshotsToSite(nextList, upsertedSnapshot.id, {
+          settings,
+          recommendations,
+        });
         pushToast(
           synced
             ? `Updated site dataset (${upsertedSnapshot.rowCount} total employees) and kept previous snapshot.`
@@ -504,26 +540,32 @@ export const WorkforceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setSnapshots(nextList);
       setActiveSnapshotId(incoming.id);
       setColumnMapping(incoming.columnMapping);
-      const synced = await persistSnapshotsToSite(nextList, incoming.id);
+      const synced = await persistSnapshotsToSite(nextList, incoming.id, {
+        settings,
+        recommendations,
+      });
       pushToast(
         synced
-          ? `Saved snapshot "${incoming.fileName}" (${incoming.rowCount} employees) to the site.`
+          ? `Saved snapshot "${incoming.fileName}" (${incoming.rowCount} employees) permanently to the site.`
           : `Saved snapshot "${incoming.fileName}" locally (site sync unavailable).`,
         synced ? 'success' : 'warning'
       );
     },
-    [snapshots, activeSnapshot, settings, pushToast, persistSnapshotsToSite]
+    [snapshots, activeSnapshot, settings, recommendations, pushToast, persistSnapshotsToSite]
   );
 
   const syncCurrentDatasetToSite = useCallback(async (): Promise<boolean> => {
-    const synced = await persistSnapshotsToSite(snapshots, activeSnapshotId);
+    const synced = await persistSnapshotsToSite(snapshots, activeSnapshotId, {
+      settings,
+      recommendations,
+    });
     if (synced) {
-      pushToast('Current dataset saved to the site.', 'success');
+      pushToast('Current dataset saved permanently to the site.', 'success');
     } else {
       pushToast('Could not save dataset to the site server.', 'error');
     }
     return synced;
-  }, [snapshots, activeSnapshotId, persistSnapshotsToSite, pushToast]);
+  }, [snapshots, activeSnapshotId, settings, recommendations, persistSnapshotsToSite, pushToast]);
 
   const switchActiveSnapshot = useCallback(
     (snapshotId: string) => {
@@ -605,7 +647,7 @@ export const WorkforceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setSnapshots(nextList);
         await saveSnapshotToDb(updatedSnap);
         if (!updatedSnap.isDemo) {
-          await persistSnapshotsToSite(nextList, updatedSnap.id);
+          await persistSnapshotsToSite(nextList, updatedSnap.id, { settings: next });
         }
       }
       pushToast('Settings saved and workforce scores updated.', 'success');
@@ -625,17 +667,24 @@ export const WorkforceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       };
       setSettings(nextSettings);
       await saveSettingsToDb(nextSettings);
+      if (snapshots.some((s) => !s.isDemo)) {
+        void persistSnapshotsToSite(snapshots, activeSnapshotId, { settings: nextSettings });
+      }
       pushToast(`Trained ${model.mode.replace('_', ' ')} (${model.qualityLabel}).`, 'success');
     },
-    [settings, pushToast]
+    [settings, snapshots, activeSnapshotId, persistSnapshotsToSite, pushToast]
   );
 
   const saveRecommendation = useCallback(
     async (rec: SavedRecommendationRecord) => {
       await saveRecommendationToDb(rec);
-      setRecommendations((prev) => [rec, ...prev.filter((r) => r.id !== rec.id)]);
+      const nextRecs = [rec, ...recommendations.filter((r) => r.id !== rec.id)];
+      setRecommendations(nextRecs);
+      if (snapshots.some((s) => !s.isDemo)) {
+        void persistSnapshotsToSite(snapshots, activeSnapshotId, { recommendations: nextRecs });
+      }
     },
-    []
+    [recommendations, snapshots, activeSnapshotId, persistSnapshotsToSite]
   );
 
   const appendChatMessage = useCallback(async (msg: ChatMessage) => {

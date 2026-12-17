@@ -1,0 +1,226 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 4.1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'oletumartha59@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOwner(data) {
+      return isSignedIn() && data.ownerUid == request.auth.uid;
+    }
+
+    // Validation Blueprints
+    function isValidSiteConfig(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'activeSnapshotId', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerUid', 'activeSnapshotId', 'updatedAt']) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 64 &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        data.activeSnapshotId is string && isValidId(data.activeSnapshotId) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidSiteSnapshot(data) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'fileName', 'uploadedAt', 'rowCount', 'chunkCount',
+          'engagementScaleMax', 'latestLastUpdated', 'dataQualityReport',
+          'columnMapping', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerUid', 'fileName', 'uploadedAt', 'rowCount', 'chunkCount',
+          'engagementScaleMax', 'latestLastUpdated', 'dataQualityReport',
+          'columnMapping', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 240 &&
+        data.uploadedAt is string && data.uploadedAt.size() >= 1 && data.uploadedAt.size() <= 64 &&
+        data.rowCount is number && data.rowCount >= 1 && data.rowCount <= 100000 &&
+        data.chunkCount is number && data.chunkCount >= 1 && data.chunkCount <= 1000 &&
+        data.engagementScaleMax is number && data.engagementScaleMax >= 1 && data.engagementScaleMax <= 1000 &&
+        data.latestLastUpdated is string && data.latestLastUpdated.size() >= 1 && data.latestLastUpdated.size() <= 32 &&
+        data.dataQualityReport is map &&
+        data.columnMapping is map &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEmployeeChunk(data, parentSnapshotId) {
+      return data.keys().hasAll(['snapshotId', 'ownerUid', 'chunkIndex', 'employees', 'createdAt']) &&
+        data.keys().hasOnly(['snapshotId', 'ownerUid', 'chunkIndex', 'employees', 'createdAt']) &&
+        data.snapshotId is string && data.snapshotId == parentSnapshotId && isValidId(data.snapshotId) &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        data.chunkIndex is number && data.chunkIndex >= 0 && data.chunkIndex <= 1000 &&
+        data.employees is list && data.employees.size() >= 1 && data.employees.size() <= 150 &&
+        data.employees[0] is map &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll(['id', 'ownerUid', 'settings', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerUid', 'settings', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        data.settings is map &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidSiteRecommendation(data) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'scopeKey', 'snapshotId', 'source',
+          'plan', 'actionStatuses', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerUid', 'scopeKey', 'snapshotId', 'source',
+          'plan', 'actionStatuses', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        data.scopeKey is string && data.scopeKey.size() >= 1 && data.scopeKey.size() <= 128 &&
+        data.snapshotId is string && isValidId(data.snapshotId) &&
+        data.source in ['gemini', 'playbook_fallback'] &&
+        data.plan is map &&
+        data.actionStatuses is map &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Admin allowlist (write locked to prevent privilege escalation)
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+
+    // Active site dataset pointer
+    match /site_config/{configId} {
+      allow get: if isSignedIn() && isValidId(configId) && (isAdmin() || (resource != null && isOwner(existing())));
+      allow list: if isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(configId) &&
+        isValidSiteConfig(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        exists(/databases/$(database)/documents/site_snapshots/$(incoming().activeSnapshotId));
+      allow update: if isSignedIn() && isValidId(configId) &&
+        isValidSiteConfig(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        (isOwner(existing()) || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['activeSnapshotId', 'updatedAt']) &&
+        exists(/databases/$(database)/documents/site_snapshots/$(incoming().activeSnapshotId));
+      allow delete: if false;
+    }
+
+    // Saved site workforce snapshots
+    match /site_snapshots/{snapshotId} {
+      allow get: if isSignedIn() && isValidId(snapshotId) && (isAdmin() || (resource != null && isOwner(existing())));
+      allow list: if isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(snapshotId) &&
+        isValidSiteSnapshot(incoming()) &&
+        incoming().id == snapshotId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(snapshotId) &&
+        isValidSiteSnapshot(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (isOwner(existing()) || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'fileName', 'uploadedAt', 'rowCount', 'chunkCount',
+          'engagementScaleMax', 'latestLastUpdated', 'dataQualityReport',
+          'columnMapping', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(snapshotId);
+
+      // Master Gate subcollection for chunked employee rows
+      match /chunks/{chunkId} {
+        allow get: if isSignedIn() && isValidId(snapshotId) && isValidId(chunkId) &&
+          (
+            isAdmin() ||
+            get(/databases/$(database)/documents/site_snapshots/$(snapshotId)).data.ownerUid == request.auth.uid
+          );
+        allow list: if isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+        allow create: if isSignedIn() && isValidId(snapshotId) && isValidId(chunkId) &&
+          isValidEmployeeChunk(incoming(), snapshotId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/site_snapshots/$(snapshotId)) &&
+          (
+            isAdmin() ||
+            get(/databases/$(database)/documents/site_snapshots/$(snapshotId)).data.ownerUid == request.auth.uid
+          );
+        allow update: if isSignedIn() && isValidId(snapshotId) && isValidId(chunkId) &&
+          isValidEmployeeChunk(incoming(), snapshotId) &&
+          incoming().snapshotId == existing().snapshotId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().chunkIndex == existing().chunkIndex &&
+          incoming().createdAt == existing().createdAt &&
+          (isOwner(existing()) || isAdmin()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['employees']);
+        allow delete: if isAdmin() && isValidId(snapshotId) && isValidId(chunkId);
+      }
+    }
+
+    // Saved settings
+    match /site_settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId) && (isAdmin() || (resource != null && isOwner(existing())));
+      allow list: if isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(settingId) &&
+        isValidSiteSettings(incoming()) &&
+        incoming().id == settingId &&
+        incoming().ownerUid == request.auth.uid;
+      allow update: if isSignedIn() && isValidId(settingId) &&
+        isValidSiteSettings(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerUid == existing().ownerUid &&
+        (isOwner(existing()) || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['settings', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Saved retention recommendations
+    match /site_recommendations/{recId} {
+      allow get: if isSignedIn() && isValidId(recId) && (isAdmin() || (resource != null && isOwner(existing())));
+      allow list: if isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(recId) &&
+        isValidSiteRecommendation(incoming()) &&
+        incoming().id == recId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(recId) &&
+        isValidSiteRecommendation(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (isOwner(existing()) || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['actionStatuses', 'plan', 'source', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(recId);
+    }
+  }
+}

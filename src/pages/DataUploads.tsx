@@ -11,10 +11,8 @@ export const DataUploadsPage: React.FC = () => {
     activeSnapshot,
     previousSnapshot,
     savedOnSite,
-    siteSyncing,
     privacyMode,
     switchActiveSnapshot,
-    syncCurrentDatasetToSite,
     reconcileAllTasks,
     setUploadModalOpen,
   } = useWorkforce();
@@ -34,25 +32,15 @@ export const DataUploadsPage: React.FC = () => {
             </h1>
             {activeSnapshot && !activeSnapshot.isDemo && savedOnSite && (
               <span className="px-2.5 py-0.5 rounded bg-[var(--olive-tint)] border border-[var(--olive)]/40 text-xs font-semibold text-[var(--olive-text)]">
-                Saved to site
+                Saved permanently to site
               </span>
             )}
           </div>
           <p className="text-xs text-[var(--muted)] mt-0.5">
-            Inspect every cleaning rule applied, resolve integrity flags, and compare or roll back up to 12 saved snapshots stored on the site.
+            Inspect every cleaning rule applied, resolve integrity flags, and compare or roll back up to 12 saved snapshots stored permanently on the site.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {activeSnapshot && !activeSnapshot.isDemo && !savedOnSite && (
-            <button
-              type="button"
-              disabled={siteSyncing}
-              onClick={syncCurrentDatasetToSite}
-              className="btn-secondary px-3 py-2 text-xs"
-            >
-              {siteSyncing ? 'Saving...' : 'Save dataset to site'}
-            </button>
-          )}
           {report && activeSnapshot && (
             <button
               type="button"

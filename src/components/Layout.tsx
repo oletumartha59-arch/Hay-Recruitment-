@@ -174,10 +174,10 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
             {activeSnapshot && !activeSnapshot.isDemo && savedOnSite && (
               <span
                 className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--olive-tint)] border border-[var(--olive)]/40 text-[11px] font-semibold text-[var(--olive-text)] whitespace-nowrap"
-                title="Uploaded dataset is saved on the site server and persists across sessions"
+                title="Uploaded dataset is permanently saved to the site without requiring sign-in"
               >
                 <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
-                {siteSyncing ? 'Saving...' : 'Saved to site'}
+                {siteSyncing ? 'Saving...' : 'Saved permanently'}
               </span>
             )}
           </div>
@@ -202,7 +202,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
               type="button"
               onClick={() => setUploadModalOpen(true)}
               className="btn-primary h-8 px-3 text-xs inline-flex items-center gap-1.5 whitespace-nowrap"
-              title="Upload a new file to update or replace the site dataset"
+              title="Update the permanently saved site dataset"
             >
               <Upload className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{activeSnapshot && !activeSnapshot.isDemo ? 'Update dataset' : 'Upload dataset'}</span>

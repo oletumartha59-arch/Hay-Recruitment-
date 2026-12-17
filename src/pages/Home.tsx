@@ -35,7 +35,6 @@ export const HomePage: React.FC = () => {
   const {
     loading,
     savedOnSite,
-    siteSyncing,
     activeSnapshot,
     previousSnapshot,
     allEmployees,
@@ -47,7 +46,6 @@ export const HomePage: React.FC = () => {
     setFilters,
     toggleFilterValue,
     loadDemoData,
-    syncCurrentDatasetToSite,
     setUploadModalOpen,
   } = useWorkforce();
 
@@ -219,7 +217,7 @@ export const HomePage: React.FC = () => {
               )}
               {!activeSnapshot.isDemo && savedOnSite && (
                 <span className="px-2.5 py-0.5 rounded bg-[var(--olive-tint)] border border-[var(--olive)]/40 text-xs font-semibold text-[var(--olive-text)]">
-                  Saved to site
+                  Saved permanently to site
                 </span>
               )}
             </div>
@@ -258,18 +256,6 @@ export const HomePage: React.FC = () => {
               )}
               <span>{privacyMode ? 'Names masked' : 'Privacy Mode'}</span>
             </button>
-
-            {!activeSnapshot.isDemo && !savedOnSite && (
-              <button
-                type="button"
-                disabled={siteSyncing}
-                onClick={syncCurrentDatasetToSite}
-                className="btn-secondary px-3 py-2 text-xs inline-flex items-center gap-1.5"
-              >
-                <Database className="w-3.5 h-3.5" aria-hidden="true" />
-                {siteSyncing ? 'Saving...' : 'Save to site'}
-              </button>
-            )}
 
             <button
               type="button"
