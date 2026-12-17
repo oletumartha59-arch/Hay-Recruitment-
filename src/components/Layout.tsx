@@ -15,11 +15,14 @@ import {
   EyeOff,
   Bot,
   AlertTriangle,
+  Upload,
+  CheckCircle2,
 } from 'lucide-react';
 import { useWorkforce } from '../app/WorkforceContext';
 import { formatUkDate } from '../lib/clean/dates';
 import { AssistantSideDrawer } from './AssistantPanel';
 import { GuidedTourModal, HelpMenuButton, ShortcutsModal } from './GuidedTour';
+import { UploadWizard } from './UploadWizard';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Home', icon: Home },
@@ -37,6 +40,10 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
   const {
     activeSnapshot,
     inMemoryFallback,
+    savedOnSite,
+    siteSyncing,
+    uploadModalOpen,
+    setUploadModalOpen,
     privacyMode,
     setPrivacyMode,
     filters,
@@ -163,6 +170,16 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                 Demo data
               </span>
             )}
+
+            {activeSnapshot && !activeSnapshot.isDemo && savedOnSite && (
+              <span
+                className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--olive-tint)] border border-[var(--olive)]/40 text-[11px] font-semibold text-[var(--olive-text)] whitespace-nowrap"
+                title="Uploaded dataset is saved on the site server and persists across sessions"
+              >
+                <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                {siteSyncing ? 'Saving...' : 'Saved to site'}
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -180,6 +197,16 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                 className="h-8 w-44 lg:w-56 pl-8 pr-2.5 rounded-lg border border-[var(--border)] bg-[var(--cream)]/40 text-xs text-[var(--brown)]"
               />
             </div>
+
+            <button
+              type="button"
+              onClick={() => setUploadModalOpen(true)}
+              className="btn-primary h-8 px-3 text-xs inline-flex items-center gap-1.5 whitespace-nowrap"
+              title="Upload a new file to update or replace the site dataset"
+            >
+              <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{activeSnapshot && !activeSnapshot.isDemo ? 'Update dataset' : 'Upload dataset'}</span>
+            </button>
 
             <button
               type="button"
@@ -257,6 +284,19 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
       <AssistantSideDrawer />
       <GuidedTourModal />
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+
+      {uploadModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-[var(--brown)]/55 flex items-start justify-center p-4 lg:p-8 overflow-y-auto no-print"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Update workforce dataset"
+        >
+          <div className="w-full max-w-5xl my-auto">
+            <UploadWizard onClose={() => setUploadModalOpen(false)} />
+          </div>
+        </div>
+      )}
 
       {/* Toast Stack */}
       <div className="fixed bottom-4 left-4 sm:left-20 lg:left-64 z-50 flex flex-col gap-2 max-w-sm no-print" aria-live="polite">

@@ -17,7 +17,6 @@ import { KpiCard } from '../components/KpiCard';
 import { ChartCard } from '../components/ChartCard';
 import { RiskBandChip } from '../components/StatusChip';
 import { ProfileDrawer } from '../components/ProfileDrawer';
-import { UploadWizard } from '../components/UploadWizard';
 import { formatUkDate } from '../lib/clean/dates';
 import { createBlankCsvTemplate } from '../lib/demo/generator';
 import {
@@ -35,6 +34,8 @@ export const HomePage: React.FC = () => {
   const navigate = useNavigate();
   const {
     loading,
+    savedOnSite,
+    siteSyncing,
     activeSnapshot,
     previousSnapshot,
     allEmployees,
@@ -46,9 +47,10 @@ export const HomePage: React.FC = () => {
     setFilters,
     toggleFilterValue,
     loadDemoData,
+    syncCurrentDatasetToSite,
+    setUploadModalOpen,
   } = useWorkforce();
 
-  const [uploadOpen, setUploadOpen] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<EmployeeRecord | null>(null);
   const [demoLoading, setDemoLoading] = useState(false);
 
@@ -112,10 +114,7 @@ export const HomePage: React.FC = () => {
   if (!activeSnapshot || allEmployees.length === 0) {
     return (
       <div className="p-6 max-w-4xl mx-auto">
-        {uploadOpen ? (
-          <UploadWizard onClose={() => setUploadOpen(false)} />
-        ) : (
-          <div className="card-surface p-8 flex flex-col items-center text-center gap-5">
+        <div className="card-surface p-8 flex flex-col items-center text-center gap-5">
             <div className="w-12 h-12 rounded-xl bg-[var(--amber-tint)] border border-[var(--amber)]/40 flex items-center justify-center text-[var(--ink-on-amber)]">
               <FileSpreadsheet className="w-6 h-6" aria-hidden="true" />
             </div>
@@ -124,14 +123,14 @@ export const HomePage: React.FC = () => {
                 Hay Recruitment Workforce AI Central
               </h1>
               <p className="text-sm text-[var(--muted)] mt-2 max-w-xl">
-                No workforce dataset is loaded yet. Upload your attendance, task, and engagement export to clean records automatically, uncover missed warning signs, and build evidence-based retention plans.
+                No workforce dataset is saved to the site yet. Upload your attendance, task, and engagement export to save it to the site, clean records automatically, and build evidence-based retention plans.
               </p>
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-3">
               <button
                 type="button"
-                onClick={() => setUploadOpen(true)}
+                onClick={() => setUploadModalOpen(true)}
                 className="btn-primary px-5 py-2.5 text-sm inline-flex items-center gap-2"
               >
                 <Upload className="w-4 h-4" aria-hidden="true" />
@@ -178,7 +177,6 @@ export const HomePage: React.FC = () => {
               </div>
             </div>
           </div>
-        )}
       </div>
     );
   }
@@ -207,10 +205,6 @@ export const HomePage: React.FC = () => {
       <FilterBar />
 
       <div className="p-4 lg:p-6 flex flex-col gap-5 max-w-[1600px] w-full mx-auto">
-        {uploadOpen && (
-          <UploadWizard onClose={() => setUploadOpen(false)} />
-        )}
-
         {/* Header strip */}
         <section className="card-surface p-4 lg:p-5 flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -221,6 +215,11 @@ export const HomePage: React.FC = () => {
               {activeSnapshot.isDemo && (
                 <span className="px-2.5 py-0.5 rounded bg-[var(--amber-tint)] border border-[var(--amber)] text-xs font-semibold text-[var(--ink-on-amber)]">
                   Demo data
+                </span>
+              )}
+              {!activeSnapshot.isDemo && savedOnSite && (
+                <span className="px-2.5 py-0.5 rounded bg-[var(--olive-tint)] border border-[var(--olive)]/40 text-xs font-semibold text-[var(--olive-text)]">
+                  Saved to site
                 </span>
               )}
             </div>
@@ -260,13 +259,25 @@ export const HomePage: React.FC = () => {
               <span>{privacyMode ? 'Names masked' : 'Privacy Mode'}</span>
             </button>
 
+            {!activeSnapshot.isDemo && !savedOnSite && (
+              <button
+                type="button"
+                disabled={siteSyncing}
+                onClick={syncCurrentDatasetToSite}
+                className="btn-secondary px-3 py-2 text-xs inline-flex items-center gap-1.5"
+              >
+                <Database className="w-3.5 h-3.5" aria-hidden="true" />
+                {siteSyncing ? 'Saving...' : 'Save to site'}
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={() => setUploadOpen(true)}
+              onClick={() => setUploadModalOpen(true)}
               className="btn-primary px-4 py-2 text-xs inline-flex items-center gap-1.5"
             >
               <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-              Upload new data
+              Update dataset
             </button>
           </div>
         </section>

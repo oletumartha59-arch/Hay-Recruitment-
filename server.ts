@@ -1,5 +1,6 @@
 import dotenv from 'dotenv';
 import express from 'express';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type, type FunctionDeclaration } from '@google/genai';
@@ -10,6 +11,33 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = 3000;
+const DATA_DIR = path.resolve(__dirname, '.data');
+const DATASET_FILE = path.join(DATA_DIR, 'site-dataset.json');
+
+interface StoredSiteDataset {
+  activeSnapshotId: string | null;
+  snapshots: Array<Record<string, unknown>>;
+  updatedAt: string;
+}
+
+function readSiteDataset(): StoredSiteDataset | null {
+  try {
+    if (!fs.existsSync(DATASET_FILE)) return null;
+    const raw = fs.readFileSync(DATASET_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as StoredSiteDataset;
+    if (!Array.isArray(parsed.snapshots)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeSiteDataset(data: StoredSiteDataset): void {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const tmpFile = `${DATASET_FILE}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify(data), 'utf8');
+  fs.renameSync(tmpFile, DATASET_FILE);
+}
 const ALLOWED_MODELS = new Set([
   'gemini-4-hydrogen',
   'gemini-3.1-flash-lite',
@@ -217,7 +245,88 @@ const WORKFORCE_TOOLS: FunctionDeclaration[] = [
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '5mb' }));
+  app.use(express.json({ limit: '50mb' }));
+
+  app.get('/api/dataset', (_req, res) => {
+    const stored = readSiteDataset();
+    if (!stored || stored.snapshots.length === 0) {
+      res.json({
+        savedOnSite: false,
+        activeSnapshotId: null,
+        snapshots: [],
+        updatedAt: null,
+      });
+      return;
+    }
+    res.json({
+      savedOnSite: true,
+      activeSnapshotId: stored.activeSnapshotId,
+      snapshots: stored.snapshots,
+      updatedAt: stored.updatedAt,
+    });
+  });
+
+  app.post('/api/dataset', (req, res) => {
+    try {
+      const { snapshots, activeSnapshotId } = req.body ?? {};
+      if (!Array.isArray(snapshots)) {
+        res.status(400).json({ error: 'snapshots array is required.' });
+        return;
+      }
+      const cleanedSnapshots = snapshots
+        .filter(
+          (s): s is Record<string, unknown> =>
+            Boolean(s) &&
+            typeof s === 'object' &&
+            typeof (s as Record<string, unknown>).id === 'string' &&
+            typeof (s as Record<string, unknown>).fileName === 'string' &&
+            Array.isArray((s as Record<string, unknown>).employees) &&
+            !(s as Record<string, unknown>).isDemo
+        )
+        .slice(0, 12);
+
+      if (cleanedSnapshots.length === 0) {
+        res.status(400).json({ error: 'At least one non-demo workforce snapshot is required.' });
+        return;
+      }
+
+      const resolvedActiveId =
+        typeof activeSnapshotId === 'string' &&
+        cleanedSnapshots.some((s) => s.id === activeSnapshotId)
+          ? activeSnapshotId
+          : String(cleanedSnapshots[0].id);
+
+      const payload: StoredSiteDataset = {
+        activeSnapshotId: resolvedActiveId,
+        snapshots: cleanedSnapshots,
+        updatedAt: new Date().toISOString(),
+      };
+      writeSiteDataset(payload);
+
+      res.json({
+        ok: true,
+        savedOnSite: true,
+        activeSnapshotId: resolvedActiveId,
+        snapshotCount: cleanedSnapshots.length,
+        updatedAt: payload.updatedAt,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to save dataset to site.';
+      res.status(500).json({ error: message });
+    }
+  });
+
+  app.delete('/api/dataset', (_req, res) => {
+    try {
+      if (fs.existsSync(DATASET_FILE)) {
+        fs.unlinkSync(DATASET_FILE);
+      }
+      res.json({ ok: true, savedOnSite: false });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to clear site dataset.';
+      res.status(500).json({ error: message });
+    }
+  });
 
   app.get('/api/ai/status', (_req, res) => {
     const client = getGeminiClient();

@@ -693,6 +693,10 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ onClose, onComplete 
             </div>
           )}
 
+          <p className="text-xs text-[var(--muted)]">
+            This dataset will be saved to the site server and cached locally in your browser so it remains available across reloads. You can update it any time via the <strong>Update dataset</strong> button.
+          </p>
+
           <div className="flex justify-between pt-2">
             <button
               type="button"
@@ -718,7 +722,11 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ onClose, onComplete 
                 onClick={handleConfirmSave}
                 className="btn-primary px-5 py-2 text-xs"
               >
-                {saving ? 'Saving to IndexedDB...' : 'Save workforce data'}
+                {saving
+                  ? 'Saving to site...'
+                  : hasExistingRealData
+                  ? 'Update dataset & save to site'
+                  : 'Save dataset to site'}
               </button>
             </div>
           </div>
